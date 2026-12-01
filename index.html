@@ -263,7 +263,12 @@
     while (used.has(text[0]) && tries < 20);   // distinct first letters keep targeting clear
     const el = document.createElement("div");
     el.className = "word";
-    el.innerHTML = `<span class="done"></span><span class="rest">${text}</span>`;
+    const done = document.createElement("span");
+    done.className = "done";
+    const rest = document.createElement("span");
+    rest.className = "rest";
+    rest.textContent = text;   // textContent, never innerHTML: words are shown as text only
+    el.append(done, rest);
     field.appendChild(el);
     const maxX = Math.max(0, field.clientWidth - el.offsetWidth - 8);
     const w = { text, el, x: 4 + Math.random() * maxX, y: -30, vy: speed() * (0.85 + Math.random() * 0.3) };
