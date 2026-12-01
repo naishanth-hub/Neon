@@ -362,6 +362,7 @@
   function start() {
     cancelAnimationFrame(rafId);
     field.querySelectorAll(".word, .pop").forEach(n => n.remove());
+    field.classList.remove("hit");
     state = newState();
     lastTs = 0;
     overlay.hidden = true;
@@ -376,6 +377,8 @@
   function gameOver() {
     state.running = false;
     input.disabled = true;
+    field.querySelectorAll(".word").forEach(n => n.remove());
+    state.words = [];
     const minutes = (performance.now() - state.startTime) / 60000;
     const wpm = minutes > 0 ? Math.round(state.chars / 5 / minutes) : 0;
     const acc = state.keys ? Math.round(state.goodKeys / state.keys * 100) : 100;
