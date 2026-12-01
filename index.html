@@ -1,0 +1,425 @@
+<title>Neon Word Rain</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  /* Layout: one-screen arcade cabinet — HUD strip, falling-word playfield, typing bar */
+  :root {
+    color-scheme: dark;
+    --bg: #07040f;
+    --panel: #110a22;
+    --grid: #2a1650;
+    --cyan: #2ef6ff;
+    --pink: #ff3ec8;
+    --lime: #b6ff3b;
+    --text: #e9e4ff;
+    --dim: #8b7fb3;
+    --danger: #ff4d6d;
+    --font-display: "Orbitron", "Arial Black", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    overflow: hidden;
+  }
+  .cabinet {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-block: 12px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    max-width: 900px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(1.1rem, 3.5vw, 1.6rem);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--pink);
+    text-shadow: 0 0 6px var(--pink), 0 0 18px var(--pink);
+  }
+  h1 span { color: var(--cyan); text-shadow: 0 0 6px var(--cyan), 0 0 18px var(--cyan); }
+  .hud { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  .stat { display: flex; flex-direction: column; align-items: flex-end; }
+  .stat small {
+    font-size: 0.65rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim);
+  }
+  .stat b {
+    font-family: var(--font-display); font-size: 1.05rem; color: var(--cyan);
+    text-shadow: 0 0 8px var(--cyan); font-variant-numeric: tabular-nums;
+  }
+  .stat.lives b { color: var(--pink); text-shadow: 0 0 8px var(--pink); letter-spacing: 0.15em; }
+
+  .meters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 20px;
+  }
+  @media (max-width: 520px) { .meters { grid-template-columns: 1fr; } }
+  .meter { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .meter-head {
+    display: flex; justify-content: space-between; gap: 8px;
+    font-size: 0.68rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--dim);
+  }
+  .meter-head b { color: var(--cyan); text-shadow: 0 0 6px var(--cyan); font-variant-numeric: tabular-nums; }
+  .bar {
+    height: 10px; border: 1px solid var(--grid); background: var(--panel);
+    border-radius: 5px; overflow: hidden;
+  }
+  .fill { height: 100%; width: 0; border-radius: 5px; transition: width 0.25s ease-out; }
+  #progFill {
+    background: linear-gradient(90deg, var(--cyan), var(--lime));
+    box-shadow: 0 0 10px var(--cyan);
+  }
+  #speedFill {
+    background: linear-gradient(90deg, var(--pink), var(--cyan));
+    box-shadow: 0 0 10px var(--pink);
+  }
+  @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+
+  .field {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    border: 2px solid var(--cyan);
+    border-radius: 6px;
+    box-shadow: 0 0 14px rgba(46, 246, 255, 0.45), inset 0 0 30px rgba(46, 246, 255, 0.12);
+    background:
+      linear-gradient(transparent 0 calc(100% - 1px), var(--grid) 0) 0 0 / 100% 40px,
+      linear-gradient(90deg, transparent 0 calc(100% - 1px), var(--grid) 0) 0 0 / 40px 100%,
+      var(--panel);
+    overflow: hidden;
+  }
+  .field.hit { animation: shake 0.3s; border-color: var(--danger); }
+  @keyframes shake {
+    25% { transform: translateX(-6px); } 75% { transform: translateX(6px); }
+  }
+  .deadline {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+    background: var(--pink); box-shadow: 0 0 12px var(--pink), 0 0 24px var(--pink);
+  }
+  .word {
+    position: absolute;
+    top: 0;
+    font-size: clamp(0.95rem, 2.6vw, 1.2rem);
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text);
+    text-shadow: 0 0 6px rgba(233, 228, 255, 0.6);
+    will-change: transform;
+  }
+  .word .done { color: var(--lime); text-shadow: 0 0 6px var(--lime), 0 0 14px var(--lime); }
+  .word.target { color: var(--cyan); text-shadow: 0 0 8px var(--cyan); }
+  .pop {
+    position: absolute; font-family: var(--font-display); font-weight: 800; font-size: 0.9rem;
+    color: var(--lime); text-shadow: 0 0 10px var(--lime); pointer-events: none;
+    animation: pop 0.7s ease-out forwards;
+  }
+  @keyframes pop { to { transform: translateY(-40px) scale(1.4); opacity: 0; } }
+
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; text-align: center; padding: 16px;
+    background: rgba(7, 4, 15, 0.82);
+  }
+  .overlay h2 {
+    margin: 0; font-family: var(--font-display); font-size: clamp(1.4rem, 6vw, 2.6rem);
+    letter-spacing: 0.1em; color: var(--cyan); text-shadow: 0 0 10px var(--cyan), 0 0 30px var(--cyan);
+    text-wrap: balance;
+  }
+  .overlay p { margin: 0; color: var(--dim); max-width: 42ch; line-height: 1.6; }
+  .overlay .results {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px 20px;
+    width: min(420px, 100%);
+  }
+  .overlay .results .stat { align-items: center; }
+  .overlay .results .stat b { font-size: 1.4rem; }
+  button {
+    font-family: var(--font-display); font-weight: 800; font-size: 1rem; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--bg); background: var(--pink);
+    border: none; border-radius: 4px; padding: 12px 28px; cursor: pointer;
+    box-shadow: 0 0 12px var(--pink), 0 0 30px rgba(255, 62, 200, 0.5);
+    transition: transform 0.1s, box-shadow 0.2s;
+  }
+  button:hover { transform: translateY(-2px); box-shadow: 0 0 18px var(--pink), 0 0 44px var(--pink); }
+  button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
+
+  .typebar { display: flex; gap: 10px; align-items: center; }
+  .typebar label { color: var(--pink); font-weight: 700; text-shadow: 0 0 8px var(--pink); }
+  #typing {
+    flex: 1; min-width: 0; font: 700 1.15rem var(--font-mono); color: var(--lime);
+    background: var(--panel); border: 2px solid var(--pink); border-radius: 4px;
+    padding: 10px 12px; caret-color: var(--cyan);
+    box-shadow: 0 0 10px rgba(255, 62, 200, 0.5);
+  }
+  #typing:focus { outline: none; box-shadow: 0 0 16px var(--pink), inset 0 0 8px rgba(255, 62, 200, 0.3); }
+  #typing.wrong { color: var(--danger); border-color: var(--danger); }
+  .hint { font-size: 0.72rem; color: var(--dim); text-align: center; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .field.hit, .pop { animation: none; }
+    .pop { display: none; }
+  }
+</style>
+
+<div class="cabinet">
+  <header>
+    <h1>Neon <span>Word Rain</span></h1>
+    <div class="hud" aria-live="polite">
+      <div class="stat"><small>Score</small><b id="score">0</b></div>
+      <div class="stat"><small>Level</small><b id="level">1</b></div>
+      <div class="stat"><small>Combo</small><b id="combo">x1</b></div>
+      <div class="stat"><small>Best</small><b id="best">0</b></div>
+      <div class="stat lives"><small>Lives</small><b id="lives">♥♥♥</b></div>
+    </div>
+  </header>
+
+  <div class="meters">
+    <div class="meter">
+      <div class="meter-head"><span>Level progress</span><span><b id="progCount">0 / 10</b> words</span></div>
+      <div class="bar" role="progressbar" aria-label="Words cleared toward next level" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" id="progBar"><div class="fill" id="progFill"></div></div>
+    </div>
+    <div class="meter">
+      <div class="meter-head"><span>Speed</span><span><b id="wpm">0</b> WPM · fall <b id="fall">x1.0</b></span></div>
+      <div class="bar" role="progressbar" aria-label="Typing speed, out of 100 WPM" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="speedBar"><div class="fill" id="speedFill"></div></div>
+    </div>
+  </div>
+
+  <div class="field" id="field">
+    <div class="deadline"></div>
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle">Neon Word Rain</h2>
+      <p id="ovText">Words fall from the sky. Type each one before it reaches the pink line. Clear 10 words to level up. Miss 3 and the game ends.</p>
+      <div class="results" id="results" hidden>
+        <div class="stat"><small>Score</small><b id="rScore">0</b></div>
+        <div class="stat"><small>WPM</small><b id="rWpm">0</b></div>
+        <div class="stat"><small>Accuracy</small><b id="rAcc">0%</b></div>
+        <div class="stat"><small>Words</small><b id="rWords">0</b></div>
+      </div>
+      <button id="startBtn" type="button">Start</button>
+    </div>
+  </div>
+
+  <div class="typebar">
+    <label for="typing">&gt;</label>
+    <input id="typing" type="text" autocomplete="off" autocorrect="off" autocapitalize="off"
+           spellcheck="false" placeholder="type here…" disabled>
+  </div>
+  <div class="hint">Esc clears your input · Enter starts a new game</div>
+</div>
+
+<script>
+(() => {
+  const WORDS = ("neon glow pixel laser synth arcade cyber retro grid pulse voltage chrome " +
+    "signal static vector matrix circuit plasma photon quantum binary rocket galaxy orbit " +
+    "comet nebula falcon shadow hyper turbo glitch beacon spark flash storm night city " +
+    "drive racer street rhythm bass echo wave neutron prism cosmic stellar hologram " +
+    "joystick console cartridge highscore player bonus level combo shield power boost " +
+    "midnight electric dream sunset horizon keyboard monitor cursor terminal network " +
+    "lightning thunder velocity gravity spectrum frequency amplifier oscillator radiant").split(" ");
+
+  const $ = id => document.getElementById(id);
+  const field = $("field"), input = $("typing"), overlay = $("overlay");
+  const ui = { score: $("score"), level: $("level"), combo: $("combo"), best: $("best"), lives: $("lives"),
+               progCount: $("progCount"), progFill: $("progFill"), progBar: $("progBar"),
+               wpm: $("wpm"), fall: $("fall"), speedFill: $("speedFill"), speedBar: $("speedBar") };
+  const WORDS_PER_LEVEL = 10, WPM_BAR_MAX = 100;
+
+  let best = 0;
+  try { best = Number(localStorage.getItem("neonWordRainBest")) || 0; } catch (e) {}
+  ui.best.textContent = best;
+
+  let state = null, rafId = 0, lastTs = 0;
+
+  function newState() {
+    return { words: [], score: 0, level: 1, cleared: 0, combo: 1, lives: 3,
+             spawnTimer: 0, keys: 0, goodKeys: 0, chars: 0, startTime: performance.now(), running: true };
+  }
+
+  const speed = () => 38 + state.level * 9;               // px per second
+  const spawnEvery = () => Math.max(0.55, 2.1 - state.level * 0.15); // seconds
+
+  function spawn() {
+    const used = new Set(state.words.map(w => w.text[0]));
+    let text, tries = 0;
+    do { text = WORDS[Math.floor(Math.random() * WORDS.length)]; tries++; }
+    while (used.has(text[0]) && tries < 20);   // distinct first letters keep targeting clear
+    const el = document.createElement("div");
+    el.className = "word";
+    el.innerHTML = `<span class="done"></span><span class="rest">${text}</span>`;
+    field.appendChild(el);
+    const maxX = Math.max(0, field.clientWidth - el.offsetWidth - 8);
+    const w = { text, el, x: 4 + Math.random() * maxX, y: -30, vy: speed() * (0.85 + Math.random() * 0.3) };
+    el.style.left = w.x + "px";
+    state.words.push(w);
+  }
+
+  function render() {
+    ui.score.textContent = state.score;
+    ui.level.textContent = state.level;
+    ui.combo.textContent = "x" + state.combo;
+    ui.lives.textContent = "♥".repeat(state.lives) + "♡".repeat(3 - state.lives);
+    updateMeters();
+  }
+
+  function liveWpm() {
+    // Ignore the first 5 seconds' worth of time so early words don't spike the number
+    const minutes = Math.max(5000, performance.now() - state.startTime) / 60000;
+    return Math.round(state.chars / 5 / minutes);
+  }
+
+  function updateMeters() {
+    const done = state.cleared % WORDS_PER_LEVEL;
+    ui.progCount.textContent = `${done} / ${WORDS_PER_LEVEL}`;
+    ui.progFill.style.width = (done / WORDS_PER_LEVEL * 100) + "%";
+    ui.progBar.setAttribute("aria-valuenow", done);
+    const wpm = liveWpm();
+    ui.wpm.textContent = wpm;
+    ui.speedFill.style.width = Math.min(100, wpm / WPM_BAR_MAX * 100) + "%";
+    ui.speedBar.setAttribute("aria-valuenow", Math.min(WPM_BAR_MAX, wpm));
+    ui.fall.textContent = "x" + (speed() / 47).toFixed(1);
+  }
+
+  function highlight() {
+    const typed = input.value.trim().toLowerCase();
+    let anyMatch = typed === "";
+    for (const w of state.words) {
+      const match = typed && w.text.startsWith(typed);
+      if (match) anyMatch = true;
+      w.el.classList.toggle("target", !!match);
+      w.el.firstChild.textContent = match ? typed : "";
+      w.el.lastChild.textContent = match ? w.text.slice(typed.length) : w.text;
+    }
+    input.classList.toggle("wrong", !anyMatch);
+    return anyMatch;
+  }
+
+  function destroy(w) {
+    const pop = document.createElement("div");
+    const pts = w.text.length * 10 * state.combo;
+    pop.className = "pop";
+    pop.textContent = "+" + pts;
+    pop.style.left = w.x + "px";
+    pop.style.top = w.y + "px";
+    field.appendChild(pop);
+    setTimeout(() => pop.remove(), 700);
+    w.el.remove();
+    state.words.splice(state.words.indexOf(w), 1);
+    state.score += pts;
+    state.chars += w.text.length + 1;
+    state.cleared++;
+    state.combo = Math.min(8, state.combo + 1);
+    if (state.cleared % 10 === 0) state.level++;
+    input.value = "";
+    highlight();
+    render();
+  }
+
+  function loseLife(w) {
+    w.el.remove();
+    state.words.splice(state.words.indexOf(w), 1);
+    state.lives--;
+    state.combo = 1;
+    field.classList.remove("hit"); void field.offsetWidth; field.classList.add("hit");
+    highlight();
+    render();
+    if (state.lives <= 0) gameOver();
+  }
+
+  function loop(ts) {
+    if (!state || !state.running) return;
+    const dt = Math.min(0.05, (ts - (lastTs || ts)) / 1000);
+    lastTs = ts;
+    state.spawnTimer -= dt;
+    state.meterTimer = (state.meterTimer || 0) - dt;
+    if (state.meterTimer <= 0) { updateMeters(); state.meterTimer = 0.25; }
+    if (state.spawnTimer <= 0) { spawn(); state.spawnTimer = spawnEvery(); }
+    const floor = field.clientHeight - 6;
+    for (const w of [...state.words]) {
+      w.y += w.vy * dt;
+      w.el.style.transform = `translateY(${w.y}px)`;
+      if (w.y + w.el.offsetHeight >= floor) { loseLife(w); if (!state.running) return; }
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function start() {
+    cancelAnimationFrame(rafId);
+    field.querySelectorAll(".word, .pop").forEach(n => n.remove());
+    state = newState();
+    lastTs = 0;
+    overlay.hidden = true;
+    input.disabled = false;
+    input.value = "";
+    input.classList.remove("wrong");
+    input.focus();
+    render();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function gameOver() {
+    state.running = false;
+    input.disabled = true;
+    const minutes = (performance.now() - state.startTime) / 60000;
+    const wpm = minutes > 0 ? Math.round(state.chars / 5 / minutes) : 0;
+    const acc = state.keys ? Math.round(state.goodKeys / state.keys * 100) : 100;
+    const newBest = state.score > best;
+    if (newBest) {
+      best = state.score;
+      ui.best.textContent = best;
+      try { localStorage.setItem("neonWordRainBest", String(best)); } catch (e) {}
+    }
+    $("ovTitle").textContent = newBest ? "New High Score" : "Game Over";
+    $("ovText").textContent = `You reached level ${state.level}.`;
+    $("rScore").textContent = state.score;
+    $("rWpm").textContent = wpm;
+    $("rAcc").textContent = acc + "%";
+    $("rWords").textContent = state.cleared;
+    $("results").hidden = false;
+    $("startBtn").textContent = "Play Again";
+    overlay.hidden = false;
+    $("startBtn").focus();
+  }
+
+  input.addEventListener("input", () => {
+    if (!state || !state.running) return;
+    state.keys++;
+    if (highlight()) state.goodKeys++;
+    else state.combo = 1, render();
+    const typed = input.value.trim().toLowerCase();
+    const hit = state.words.find(w => w.text === typed);
+    if (hit) destroy(hit);
+  });
+
+  input.addEventListener("keydown", e => {
+    if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      input.value = "";
+      highlight();
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (!state || !state.running) && document.activeElement !== $("startBtn")) start();
+  });
+
+  $("startBtn").addEventListener("click", start);
+  field.addEventListener("click", () => { if (state && state.running) input.focus(); });
+})();
+</script>
