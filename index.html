@@ -242,7 +242,8 @@
   const WORDS_PER_LEVEL = 10, WPM_BAR_MAX = 100;
 
   let best = 0;
-  try { best = Number(localStorage.getItem("neonWordRainBest")) || 0; } catch (e) {}
+  const BEST_KEY = "neonWordRainBestLetters";  // new key: old best used the x10 × combo scoring
+  try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch (e) {}
   ui.best.textContent = best;
 
   let state = null, rafId = 0, lastTs = 0;
@@ -312,7 +313,7 @@
 
   function destroy(w) {
     const pop = document.createElement("div");
-    const pts = w.text.length * 10 * state.combo;
+    const pts = w.text.length;   // 1 point per letter
     pop.className = "pop";
     pop.textContent = "+" + pts;
     pop.style.left = w.x + "px";
@@ -386,7 +387,7 @@
     if (newBest) {
       best = state.score;
       ui.best.textContent = best;
-      try { localStorage.setItem("neonWordRainBest", String(best)); } catch (e) {}
+      try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {}
     }
     $("ovTitle").textContent = newBest ? "New High Score" : "Game Over";
     $("ovText").textContent = `You reached level ${state.level}.`;

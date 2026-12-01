@@ -8,7 +8,8 @@ Open `index.html` in any web browser. Nothing to install.
 
 ## How it works
 
-- Clear a word to raise your combo (up to x8) and earn more points.
+- Each word scores 1 point per letter (for example, `rocket` = 6 points).
+- Clearing words in a row raises your combo (up to x8). A typo or a missed word resets it.
 - Every 10 words cleared moves you up a level, and words fall faster.
 - You have 3 lives. A missed word costs one.
 - The level progress bar shows how close you are to the next level.
